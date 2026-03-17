@@ -1,0 +1,251 @@
+---
+title: "Employment Projections Analysis"
+author: "Sarah Gusman"
+date: "2025-12-11"
+output:
+  pdf_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+library(readxl)
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+library(broom)
+
+
+setwd("C:/Users/Sgusm/Downloads/")
+project <- read_excel(
+  "2022-2032-long-term-statewide-occupational-projections (1).xlsx",
+  skip      = 5,
+  col_names = TRUE
+)
+
+project <- as.data.frame(project)
+
+Data <- na.omit(project)
+
+# Subset variables
+
+filt.data <- Data %>%
+  select(
+    Title,
+    "2022",
+    "2032",
+    Net,
+    Total,
+    Mean,
+    Median,
+    "Labor Force Exits2",
+    "Occupational Transfers2",
+    "Typical Education Needed for Entry",
+    "Work experience in a related occupation",
+    "Employment Prospects9"
+  )
+
+# Rename variables
+
+clean.data <- filt.data %>%
+  rename(
+    Employment.2022        = "2022",
+    Employment.2032        = "2032",
+    Net.Difference         = Net,
+    Average.Openings       = Total,
+    Mean.Wages             = Mean,
+    Median.Wages           = Median,
+    Labor.Exits            = "Labor Force Exits2",
+    Occupational.Transfers = "Occupational Transfers2",
+    Education.Required     = "Typical Education Needed for Entry",
+    Work.Experience        = "Work experience in a related occupation",
+    Employment.Prospects   = "Employment Prospects9"
+  )
+
+#Convert variables 
+
+clean.data$Mean.Wages       <- as.numeric(clean.data$Mean.Wages)
+clean.data$Median.Wages     <- as.numeric(clean.data$Median.Wages)
+
+clean.data$Education.Required   <- as.factor(clean.data$Education.Required)
+clean.data$Work.Experience      <- as.factor(clean.data$Work.Experience)
+clean.data$Employment.Prospects <- as.factor(clean.data$Employment.Prospects)
+
+str(clean.data)
+
+# New variables 
+
+# Percent.Change 
+clean.data$Percent.Change <- 100 *
+  (clean.data$Employment.2032 - clean.data$Employment.2022) /
+  clean.data$Employment.2022
+
+# Analyses (Plots, Tests, Models):
+
+## Boxplot: mean wages vs. education
+
+ggplot(clean.data, aes(x = Education.Required, y = Mean.Wages)) +
+  geom_boxplot() +
+  coord_flip() +
+  ylim(0, 150000) +
+  labs(
+    title = "Distribution of Mean Wages by Education Requirement",
+    x     = "Education Required",
+    y     = "Mean Annual Wage"
+  ) +
+  theme_minimal()
+
+## Figure 1: Distribution of projected employment growth 
+
+ggplot(clean.data, aes(x = Percent.Change)) +
+  geom_histogram(binwidth = 2, color = "black", fill = "grey80") +
+  labs(
+    title = "Figure 1. Distribution of Projected Employment Growth (2022–2032)",
+    x     = "Percent Employment Change (%)",
+    y     = "Number of Occupations"
+  ) +
+  theme_minimal()
+```{r}This figure shows how projected employment growth is distributed across occupations in New York State from 2022–2032. Bars to the left of 0% represent occupations expected to decline, while bars to the right represent occupations expected to grow.
+```
+
+
+##Figure 2: Mean wages vs projected growth, by education
+
+ggplot(clean.data, aes(x = Mean.Wages, y = Percent.Change)) +
+  geom_point(aes(color = Education.Required), alpha = 0.7, size = 2) +
+  geom_smooth(method = "lm", se = FALSE, color = "black", linewidth = 1.3) +
+  coord_cartesian(xlim = c(0, 300000), ylim = c(-25, 50)) +
+  scale_x_continuous(
+    breaks = seq(0, 300000, 50000),
+    labels = scales::comma_format()
+  ) +
+  scale_y_continuous(
+    breaks = seq(-25, 50, 5)
+  ) +
+  labs(
+    title = "Figure 2. Relationship Between Wages, Education, and Employment Growth (2022–2032)",
+    x     = "Mean Annual Wages (USD)",
+    y     = "Percent Employment Change (%)",
+    color = "Education Level Required for Entry"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    legend.position = "right",
+    legend.title    = element_text(size = 12),
+    legend.text     = element_text(size = 10)
+  )
+
+```{r}Figure 2 displays the relationship between mean annual wages and projected employment growth from 2022–2032, with data points colored by required education level. The overall regression line is nearly flat,indicating that wages alone are not a strong predictor of growth. Most occupations cluster below $120,000, with substantial overlap in growth rates across wage levels. However, occupations requiring higher levels of education (such as Master's or Doctoral degrees) tend to appear more frequently in the higher-wage ranges and show moderate to high projected growth. In contrast, lower-education occupations are concentrated at the lower wage levels and include more occupations with low or negative projected growth. This visual pattern supports the regression results indicating that education level, rather than wage level, is a more significant predictor of long-term employment growth.
+```
+
+
+## Linear model: predictors of Employment in 2032
+
+```{r}Analysis to check usefulness of prediction: Since the default confidence interval is 95%, I will use that for all the analyses.
+```
+
+
+# What predictors best predict employment in 2032?
+Model.1 <- lm(Employment.2032 ~ Employment.2022, data = clean.data)
+summary(Model.1)
+```{r} The adjusted R-squared is .9877 which means 98.77% of Employment.2032 variation is explained through the model. The p-value is less than 5%, meaning this is statistically significant. This model is useful. Based on Model.1 it seems Employment.2022 is an extremely strong predictor for Employment.2032. The next model I will exclude it to see how well the other variables, like median wages, perform.
+```
+
+
+## Logistic regression: growth group 
+```{r}This analysis will check whether employment prospect is favorable or unfavorable based on the predictors. Employment prospects are divided into four categories: very unfavorable, unfavorable, favorable, and very favorable.
+```
+
+clean.data$Employment.Prospects4 <- ifelse(
+  clean.data$Employment.Prospects %in% c("Unfavorable", "Very Unfavorable"),
+  "Unfavorable",
+  "Favorable"
+)
+
+clean.data$Employment.Prospects4 <- factor(
+  clean.data$Employment.Prospects4,
+  levels = c("Unfavorable", "Favorable")
+)
+
+table(clean.data$Employment.Prospects4)
+
+
+```{r}After collapsing the four employment prospect categories into two groups, we found that 230 occupations (36.6%) were classified as having unfavorable prospects, while 399 occupations (63.4%) were classified as favorable. This distribution shows that most occupations in New York State are projected to have positive long-term employment outlooks, making the binary classification appropriate for logistic regression analysis.
+```
+
+# Distribution of growth
+summary(clean.data$Percent.Change)
+
+# Median projected growth 
+median_growth <- median(clean.data$Percent.Change, na.rm = TRUE)
+
+# Binary outcome based on projected growth
+clean.data$Growth.Group <- ifelse(
+  clean.data$Percent.Change >= median_growth,
+  "Favorable",   # high projected growth
+  "Unfavorable"  # low projected growth
+)
+
+clean.data$Growth.Group <- factor(
+  clean.data$Growth.Group,
+  levels = c("Unfavorable", "Favorable")
+)
+
+table(clean.data$Growth.Group)
+prop.table(table(clean.data$Growth.Group))
+
+logit_growth <- glm(
+  Growth.Group ~ Mean.Wages + Education.Required + Work.Experience + Average.Openings,
+  data   = clean.data,
+  family = binomial
+)
+
+summary(logit_growth)
+
+
+```{r}The logistic regression model examined how wages, education, work experience, and annual job openings influence whether an occupation is classified as high-growth (“Favorable”) or low-growth (“Unfavorable”).Several education categories emerged as strong predictors. Occupations requiring doctoral or professional degrees had dramatically higher odds of being in the high-growth group (p < .001), followed by those requiring a master’s degree (p < .001). In contrast, occupations requiring only a high school diploma, no formal education, or postsecondary non-degree awards were significantly more likely to fall into the low-growth (unfavorable) group (all p < .05). Mean wages were also a significant negative predictor (p < .001), indicating that lower-wage occupations are actually more likely to appear in higher-growth categories. Additionally, average openings were a strong positive predictor (p < .001), meaning fields with more job openings tend to have stronger projected growth. Work experience requirements,however, were not significant. Overall, projected growth is most strongly driven by education level and labor demand, not by wages or work experience.
+```
+
+##Two-sample t-test: wages by education level
+
+edu_subset <- clean.data %>%
+  filter(
+    Education.Required %in% c(
+      "High school diploma or equivalent",
+      "Bachelor's degree"
+    )
+  ) %>%
+  droplevels()
+
+t_test_wages <- t.test(Mean.Wages ~ Education.Required, data = edu_subset)
+t_test_wages
+
+
+```{r}We are 95% confident that occupations requiring a Bachelor’s degree earn $43k–$60k more per year than high school–level occupations.
+```
+
+##Prediction from logistic model 
+
+newdat <- expand.grid(
+  Education.Required = levels(clean.data$Education.Required),
+  Work.Experience    = levels(clean.data$Work.Experience),
+  Mean.Wages         = median(clean.data$Mean.Wages, na.rm = TRUE),
+  Average.Openings   = median(clean.data$Average.Openings, na.rm = TRUE)
+)
+
+#Predicted probability of being in the high-growth (Favorable) group
+newdat$Predicted.Prob.Favorable <- predict(
+  logit_growth,
+  newdata = newdat,
+  type   = "response"
+)
+
+# Sort by highest predicted probability
+newdat[order(-newdat$Predicted.Prob.Favorable), ]
+
+```{r}The predicted probabilities from the logistic regression model show a clear hierarchy in terms of which education and experience combinations are most strongly associated with high projected growth. Occupations requiring doctoral or professional degrees have the highest probabilities of being classified as favorable, exceeding 0.99 across all experiencelevels. Master’s degree occupations also show extremely high predicted growth probabilities (0.99–0.99), indicating strong long-term demand. Occupations requiring a Bachelor’s degree follow, with predicted probabilities ranging from 0.81 to 0.89 depending on experience. Mid-skill jobs requiring Associate degrees also fall in a moderately high region (0.81–0.83). In contrast, occupations requiring postsecondary certificates, some college, high school diplomas, or no formal educational credential show substantially lower probabilities, ranging from 0.20 to 0.64. These results highlight that growth prospects rise sharply with educational requirements, while work experience plays a relatively minor role in determining projected growth status.
+```
+
