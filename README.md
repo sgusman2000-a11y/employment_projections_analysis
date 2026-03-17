@@ -20,6 +20,6 @@ install.packages() for tidyverse, ggplot2, readxl, dplyr, ggplot2,tidyr, and bro
 
 Make sure to change the file path in the code to match where the Excel file is saved on your computer.
 
-Dowload the excel file within the project file titled "data" and Replace "C:/Users/Sgusm/Downloads/" with your own file location.
+Dowload the excel file within the project file titled "2022-2032-long-term-statewide-occupational-projections.xlsx" and Replace "C:/Users/Sgusm/Downloads/" with your own file location.
 
 4)Run the script step by step or click Run All
